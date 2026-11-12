@@ -430,6 +430,7 @@ function createNewGame() {
     selectedShrimpId: null,
     nextShrimpId: 1,
     tankUpgradeLevel: 0,
+    saveVersion: 2,
     pendingKeepBaby: null,
     pendingKeepFemale: null,
     pendingKeepIndex: null,
@@ -589,6 +590,11 @@ function loadGame() {
       4: 4,
       5: 9,
     };
+
+    // New-format saves predate saveVersion but use tank1 instead of main.
+    if (game.saveVersion === undefined && game.activeAquarium === "tank1") {
+      game.saveVersion = 2;
+    }
 
     // Perform one-time tier conversion for legacy saves ONLY
     if (game.saveVersion === undefined || game.saveVersion < 2) {
@@ -3654,6 +3660,7 @@ function buyNextTankUpgrade() {
 
   lastRenderedMoney = null;
   lastRenderedShopState = "";
+  saveGame();
   render();
   renderShop();
 }
