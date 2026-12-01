@@ -1549,7 +1549,7 @@ const SHRIMP = {
 
     tibee1: {
         name: "Red Tibee",
-        hint_text: "A taiwan a bee hybrid with shiny red heart.",
+        hint_text: "A tiger and bee hybrid with shiny red heart.",
         shortName: "Red Tibee",
         rarity: "rare",
         family: "tibee",
@@ -1560,7 +1560,7 @@ const SHRIMP = {
     },
     tibee2: {
         name: "Frozen Back Tibee",
-        hint_text: "A taiwan a bee hybrid. Don't let it give you the cold-shoulder… or back?",
+        hint_text: "A tiger and bee hybrid. Don't let it give you the cold-shoulder… or back?",
         shortName: "Frozen Back Tibee",
         rarity: "rare",
         family: "tibee",
@@ -1571,7 +1571,7 @@ const SHRIMP = {
     },
     tibee3: {
         name: "Red Spotted Tibee",
-        hint_text: "A taiwan a bee hybrid. Specks of fire all over it.",
+        hint_text: "A tiger and bee hybrid. Specks of fire all over it.",
         shortName: "Red Spotted Tibee",
         rarity: "rare",
         family: "tibee",
@@ -1582,7 +1582,7 @@ const SHRIMP = {
     },
     tibee4: {
         name: "Cloud Tibee",
-        hint_text: "A taiwan a bee hybrid with a cloudy personality.",
+        hint_text: "A tiger and bee hybrid with a cloudy personality.",
         shortName: "Cloud Tibee",
         rarity: "rare",
         family: "tibee",
@@ -1593,7 +1593,7 @@ const SHRIMP = {
     },
     tibee5: {
         name: "Red Zebra Pinto Tibee",
-        hint_text: "A taiwan a bee hybrid. A wounded scratch.",
+        hint_text: "A tiger and bee hybrid. A wounded scratch.",
         shortName: "Red Pinto Tibee",
         rarity: "epic",
         family: "tibee",
@@ -1604,7 +1604,7 @@ const SHRIMP = {
     },
     tibee6: {
         name: "Fishbone Pinto Black Tibee",
-        hint_text: "A taiwan a bee hybrid. You won't need a rod to fish these bones.",
+        hint_text: "A tiger and bee hybrid. You won't need a rod to fish these bones.",
         shortName: "Fishbone P. Black Tibee",
         rarity: "epic",
         family: "tibee",
