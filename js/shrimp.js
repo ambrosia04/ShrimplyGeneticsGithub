@@ -766,7 +766,7 @@ const SHRIMP = {
     },
 
     topaz: {
-        name: " Topaz",
+        name: "Topaz",
         hint_text: "Polish your Blue Diamonds until they exhibit pure, rare gemstone brilliance.",
         rarity: "rare",
         family: "shoko",
