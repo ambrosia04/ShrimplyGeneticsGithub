@@ -656,6 +656,7 @@ function loadGame() {
     }
 
     applyOfflineProgress();
+    scatterShrimpPositions();
 
     addLog("Welcome back to your aquarium!");
   } catch (error) {
@@ -3393,6 +3394,21 @@ function advanceGameMinuteFraction(minutes, isFastForward = false) {
    SHRIMP MOVEMENT
 ========================================================= */
 
+function scatterShrimpPositions(targetTank = null) {
+  if (!game || !Array.isArray(game.shrimp)) return;
+
+  for (const shrimp of game.shrimp) {
+    if (shrimp.dead) continue;
+    if (targetTank && (shrimp.tank || "tank1") !== targetTank) continue;
+
+    shrimp.x = Math.random() * 88 + 4; // 4% to 92%
+    shrimp.y = Math.random() * 74 + 8; // 8% to 82%
+    shrimp.vx = (Math.random() - 0.5) * 0.25;
+    shrimp.vy = (Math.random() - 0.5) * 0.12;
+    shrimp.direction = shrimp.vx >= 0 ? 1 : -1;
+  }
+}
+
 function updateShrimpMovement(shrimp, minutes) {
   const movementMod = shrimp.readyToBirth ? 0.1 : 1.6;
   const movement = minutes * movementMod;
@@ -4515,7 +4531,28 @@ const NURSERY_CULL = {
   normalSoldValue: 0,
   normalSoldCount: 0,
   targetTank: "tank1",
+  filters: {
+    allele: "all",
+    type: "all",
+    gender: "all",
+  },
 };
+
+function matchesNurseryFilters(baby) {
+  if (!NURSERY_CULL.filters) return true;
+  const alleleFilter = NURSERY_CULL.filters.allele || "all";
+  const typeFilter = NURSERY_CULL.filters.type || "all";
+  const genderFilter = NURSERY_CULL.filters.gender || "all";
+
+  const matchAllele =
+    alleleFilter === "all" ||
+    baby.hiddenGenes.allele1 === alleleFilter ||
+    baby.hiddenGenes.allele2 === alleleFilter;
+  const matchType = typeFilter === "all" || baby.species === typeFilter;
+  const matchGender = genderFilter === "all" || baby.sex === genderFilter;
+
+  return matchAllele && matchType && matchGender;
+}
 
 function harvestTankNursery() {
   const currentTank = game.activeAquarium || "tank1";
@@ -4529,13 +4566,14 @@ function harvestTankNursery() {
   }
 
   // Check clutch size for each female ready in the tank
-  spawningFemales.forEach((female) => checkClutchAchievements(female)); // SHRIMP OVERHAUL
+  spawningFemales.forEach((female) => checkClutchAchievements(female));
 
   NURSERY_CULL.active = true;
   NURSERY_CULL.babies = [];
   NURSERY_CULL.normalSoldValue = 0;
   NURSERY_CULL.normalSoldCount = 0;
   NURSERY_CULL.targetTank = currentTank;
+  NURSERY_CULL.filters = { allele: "all", type: "all", gender: "all" };
 
   spawningFemales.forEach((female) => {
     const specialForThisMother = [];
@@ -4607,6 +4645,12 @@ function showNurseryCullModal() {
   const content = document.getElementById("modalContent");
   if (!modal || !content) return;
 
+  // Preserve scroll position when refreshing an already-open Nursery Harvest list
+  const existingList = !modal.classList.contains("hidden")
+    ? content.querySelector(".cull-list")
+    : null;
+  const preservedScrollTop = existingList ? existingList.scrollTop : 0;
+
   if (modalBox) modalBox.classList.add("modal-box-fixed");
 
   content.innerHTML = "";
@@ -4643,7 +4687,45 @@ function showNurseryCullModal() {
   }
   content.appendChild(targetNotice);
 
-  // 3. Bulk Action Bar & Destination Tank
+  // Ensure filter state exists & collect options from remaining offspring
+  if (!NURSERY_CULL.filters) {
+    NURSERY_CULL.filters = { allele: "all", type: "all", gender: "all" };
+  }
+
+  const presentAlleles = new Set();
+  const presentTypes = new Set();
+  const presentGenders = new Set();
+  NURSERY_CULL.babies.forEach((item) => {
+    const baby = item.baby;
+    if (baby.hiddenGenes) {
+      if (baby.hiddenGenes.allele1) presentAlleles.add(baby.hiddenGenes.allele1);
+      if (baby.hiddenGenes.allele2) presentAlleles.add(baby.hiddenGenes.allele2);
+    }
+    if (baby.species) presentTypes.add(baby.species);
+    if (baby.sex) presentGenders.add(baby.sex);
+  });
+
+  // Auto-reset filters if the selected option no longer exists in remaining offspring
+  if (
+    NURSERY_CULL.filters.allele !== "all" &&
+    !presentAlleles.has(NURSERY_CULL.filters.allele)
+  ) {
+    NURSERY_CULL.filters.allele = "all";
+  }
+  if (
+    NURSERY_CULL.filters.type !== "all" &&
+    !presentTypes.has(NURSERY_CULL.filters.type)
+  ) {
+    NURSERY_CULL.filters.type = "all";
+  }
+  if (
+    NURSERY_CULL.filters.gender !== "all" &&
+    !presentGenders.has(NURSERY_CULL.filters.gender)
+  ) {
+    NURSERY_CULL.filters.gender = "all";
+  }
+
+  // 3. Bulk Action Bar, Destination Tank & Filters
   const bulkRow = document.createElement("div");
   bulkRow.className = "cull-bulk-actions";
   bulkRow.style.cssText =
@@ -4667,6 +4749,10 @@ function showNurseryCullModal() {
   buttonsDiv.appendChild(sellAllBtn);
 
   bulkRow.appendChild(buttonsDiv);
+
+  const filtersContainer = document.createElement("div");
+  filtersContainer.style.cssText =
+    "display: flex; gap: 6px; align-items: center; flex-wrap: wrap;";
 
   // Destination Tank Selector
   const unlockedTanks = getUnlockedTanks();
@@ -4703,17 +4789,100 @@ function showNurseryCullModal() {
     tankSelect.addEventListener("change", () => {
       NURSERY_CULL.targetTank = tankSelect.value;
     });
-    bulkRow.appendChild(tankSelect);
+    filtersContainer.appendChild(tankSelect);
   }
 
+  // Allele Filter Dropdown
+  const alleleSelect = document.createElement("select");
+  alleleSelect.className = "secondary-button";
+  alleleSelect.style.cssText =
+    "padding: 4px 8px; font-size: 12px; cursor: pointer; border-radius: 6px; border: 1.5px solid var(--border);";
+
+  const allAllelesOpt = document.createElement("option");
+  allAllelesOpt.value = "all";
+  allAllelesOpt.textContent = "All Alleles";
+  alleleSelect.appendChild(allAllelesOpt);
+
+  presentAlleles.forEach((alleleId) => {
+    const opt = document.createElement("option");
+    opt.value = alleleId;
+    opt.textContent = (SHRIMP[alleleId] || { name: alleleId }).name;
+    if (NURSERY_CULL.filters.allele === alleleId) opt.selected = true;
+    alleleSelect.appendChild(opt);
+  });
+
+  alleleSelect.addEventListener("change", () => {
+    NURSERY_CULL.filters.allele = alleleSelect.value;
+    showNurseryCullModal();
+  });
+  filtersContainer.appendChild(alleleSelect);
+
+  // Type Filter Dropdown
+  const typeSelect = document.createElement("select");
+  typeSelect.className = "secondary-button";
+  typeSelect.style.cssText =
+    "padding: 4px 8px; font-size: 12px; cursor: pointer; border-radius: 6px; border: 1.5px solid var(--border);";
+
+  const allTypesOpt = document.createElement("option");
+  allTypesOpt.value = "all";
+  allTypesOpt.textContent = "All Types";
+  typeSelect.appendChild(allTypesOpt);
+
+  presentTypes.forEach((typeId) => {
+    const opt = document.createElement("option");
+    opt.value = typeId;
+    opt.textContent = (
+      SHRIMP[typeId] ||
+      WILD_PATTERNS[typeId] || { name: typeId }
+    ).name;
+    if (NURSERY_CULL.filters.type === typeId) opt.selected = true;
+    typeSelect.appendChild(opt);
+  });
+
+  typeSelect.addEventListener("change", () => {
+    NURSERY_CULL.filters.type = typeSelect.value;
+    showNurseryCullModal();
+  });
+  filtersContainer.appendChild(typeSelect);
+
+  // Gender Filter Dropdown
+  const genderSelect = document.createElement("select");
+  genderSelect.className = "secondary-button";
+  genderSelect.style.cssText =
+    "padding: 4px 8px; font-size: 12px; cursor: pointer; border-radius: 6px; border: 1.5px solid var(--border);";
+
+  const allGendersOpt = document.createElement("option");
+  allGendersOpt.value = "all";
+  allGendersOpt.textContent = "All Genders";
+  genderSelect.appendChild(allGendersOpt);
+
+  presentGenders.forEach((genderId) => {
+    const opt = document.createElement("option");
+    opt.value = genderId;
+    opt.textContent = capitalize(genderId);
+    if (NURSERY_CULL.filters.gender === genderId) opt.selected = true;
+    genderSelect.appendChild(opt);
+  });
+
+  genderSelect.addEventListener("change", () => {
+    NURSERY_CULL.filters.gender = genderSelect.value;
+    showNurseryCullModal();
+  });
+  filtersContainer.appendChild(genderSelect);
+
+  bulkRow.appendChild(filtersContainer);
   content.appendChild(bulkRow);
 
   // 4. Curated Offspring List (Evaluated dynamically)
   const listDiv = document.createElement("div");
   listDiv.className = "cull-list";
+  let renderedCount = 0;
 
   NURSERY_CULL.babies.forEach((item, idx) => {
     const baby = item.baby;
+    if (!matchesNurseryFilters(baby)) return;
+
+    renderedCount++;
     const babyImgPrefix = getShrimpImagePrefix(baby);
     const data = SHRRIMP_SAFE(baby.species);
     const rarity = data.rarity;
@@ -4751,7 +4920,6 @@ function showNurseryCullModal() {
 
     row.appendChild(btns);
 
-    // SHRIMP OVERHAUL
     // Thumbnail
     const media = document.createElement("div");
     media.className = "cull-media";
@@ -4790,7 +4958,21 @@ function showNurseryCullModal() {
     listDiv.appendChild(row);
   });
 
+  if (renderedCount === 0) {
+    const emptyMsg = document.createElement("div");
+    emptyMsg.className = "empty-selection";
+    emptyMsg.style.cssText = "text-align: center; padding: 40px;";
+    emptyMsg.textContent = "No offspring match your current filter selections.";
+    listDiv.appendChild(emptyMsg);
+  }
+
   content.appendChild(listDiv);
+
+  const newList = content.querySelector(".cull-list");
+  if (newList) {
+    newList.scrollTop = preservedScrollTop;
+  }
+
   modal.classList.remove("hidden");
 }
 
@@ -4838,13 +5020,12 @@ function nurseryKeepOne(idx) {
   removeNurseryBaby(idx);
 }
 
-// SHRIMP OVERHAUL
 function nurserySellOne(idx) {
   const item = NURSERY_CULL.babies[idx];
   if (!item) return;
 
   const data = SHRRIMP_SAFE(item.baby.species);
-  const val = getShrimpSellValue(item.baby); // <-- Uses full scaled value
+  const val = getShrimpSellValue(item.baby);
 
   game.money += val;
   addLog(`Sold special baby ${data.name} for $${val}.`);
@@ -4881,7 +5062,11 @@ function nurseryKeepAll() {
   let kept = 0;
   let hitCapacity = false;
 
-  while (NURSERY_CULL.babies.length > 0) {
+  const matchingItems = NURSERY_CULL.babies.filter((item) =>
+    matchesNurseryFilters(item.baby),
+  );
+
+  while (matchingItems.length > 0) {
     const count = game.shrimp.filter(
       (s) => (s.tank || "tank1") === targetTank && !s.dead,
     ).length;
@@ -4890,7 +5075,12 @@ function nurseryKeepAll() {
       break;
     }
 
-    const item = NURSERY_CULL.babies.shift();
+    const item = matchingItems.shift();
+    const originalIdx = NURSERY_CULL.babies.indexOf(item);
+    if (originalIdx > -1) {
+      NURSERY_CULL.babies.splice(originalIdx, 1);
+    }
+
     const baby = item.baby;
     const newShrimp = addShrimp(
       baby.species,
@@ -4947,31 +5137,50 @@ function nurseryKeepAll() {
   }
 }
 
-// SHRIMP OVERHAUL
 function nurserySellAll() {
+  const matchingItems = NURSERY_CULL.babies.filter((item) =>
+    matchesNurseryFilters(item.baby),
+  );
+  if (matchingItems.length === 0) return;
+
   let soldVal = 0;
   let soldCount = 0;
 
-  NURSERY_CULL.babies.forEach((item) => {
-    const data = SHRRIMP_SAFE(item.baby.species);
-    soldVal += getShrimpSellValue(item.baby); // <-- Uses full scaled value
+  matchingItems.forEach((item) => {
+    soldVal += getShrimpSellValue(item.baby);
     soldCount++;
+
+    const originalIdx = NURSERY_CULL.babies.indexOf(item);
+    if (originalIdx > -1) {
+      NURSERY_CULL.babies.splice(originalIdx, 1);
+    }
 
     const female = game.shrimp.find(
       (s) => Number(s.id) === Number(item.femaleId),
     );
     if (female && female.pendingBabies) {
-      female.pendingBabies = [];
-      completeFemaleBirth(female);
+      const pIdx = female.pendingBabies.indexOf(item.baby);
+      if (pIdx > -1) female.pendingBabies.splice(pIdx, 1);
+      if (female.pendingBabies.length === 0) {
+        completeFemaleBirth(female);
+      }
     }
   });
 
   game.money += soldVal;
-  addLog(`Sold remaining ${soldCount} special offspring for $${soldVal}.`);
+  addLog(`Sold ${soldCount} special offspring for $${soldVal}.`);
   playBigSaleSound();
 
-  NURSERY_CULL.babies = [];
-  finishNurseryCull();
+  if (NURSERY_CULL.babies.length === 0) {
+    finishNurseryCull();
+  } else {
+    lastRenderedMoney = null;
+    lastRenderedShopState = "";
+    lastCollectionState = "";
+    saveGame();
+    render();
+    showNurseryCullModal();
+  }
 }
 
 function finishNurseryCull() {
@@ -6880,6 +7089,7 @@ function initialize() {
 
       tankDropdown.dataset.currentTank = newTank;
       game.activeAquarium = newTank;
+      scatterShrimpPositions(newTank);
       game.selectedShrimpId = null;
 
       if (game.sellModeActive) {
@@ -7078,6 +7288,7 @@ function initialize() {
           game.activeAquarium !== "favorites"
         ) {
           game.activeAquarium = "favorites";
+          scatterShrimpPositions("favorites");
           game.selectedShrimpId = null;
           if (game.sellModeActive) {
             game.selectedForSaleIds = [];
@@ -7123,6 +7334,7 @@ function initialize() {
           game.activeAquarium !== targetTank
         ) {
           game.activeAquarium = targetTank;
+          scatterShrimpPositions(targetTank);
           game.selectedShrimpId = null;
           if (game.sellModeActive) {
             game.selectedForSaleIds = [];
@@ -7349,6 +7561,7 @@ function initialize() {
       playBtnSound();
       game.activeAquarium =
         game.activeAquarium === "favorites" ? "tank1" : "favorites";
+        scatterShrimpPositions(game.activeAquarium);
       render();
     });
   }
@@ -7467,6 +7680,8 @@ function initialize() {
       document.body.style.overflow = "";
       gamePlaying = true;
       game.lastRealTime = Date.now();
+      scatterShrimpPositions();
+      render();
 
       if (typeof checkAchievements === "function") {
         checkAchievements();
